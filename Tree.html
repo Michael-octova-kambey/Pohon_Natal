@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Merry Christmas & Happy New Year</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    body {
+      background-color: #0a1630;
+      overflow: hidden;
+      font-family: Georgia, serif;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      width: 100vw;
+      touch-action: manipulation;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    #music-btn {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background: rgba(255, 215, 70, 0.2);
+      border: 1px solid rgba(255, 225, 115, 0.6);
+      color: #ffe173;
+      padding: 10px 16px;
+      border-radius: 30px;
+      font-size: 14px;
+      font-family: sans-serif;
+      cursor: pointer;
+      backdrop-filter: blur(4px);
+      z-index: 10;
+      transition: background 0.2s;
+    }
+    #music-btn:active {
+      background: rgba(255, 215, 70, 0.4);
+    }
+  </style>
+</head>
+<body>
+
+  <canvas id="scene"></canvas>
+  <button id="music-btn">🎵 Putar Musik</button>
+  
+  <!-- Pastikan file lagu.mpeg atau lagu.mp3 berada di folder yang sama dengan index.html -->
+  <audio id="bgm" loop preload="auto">
+    <source src="lagu.mpeg" type="audio/mpeg" />
+  </audio>
+
+  <script>
+    const canvas = document.getElementById("scene");
+    const ctx = canvas.getContext("2d");
+    const bgm = document.getElementById("bgm");
+    const musicBtn = document.getElementById("music-btn");
+
+    // Pengaturan Musik (Browser HP mewajibkan interaksi klik/sentuh untuk memutar audio)
+    let isPlaying = false;
+    function toggleMusic() {
+      if (!isPlaying) {
+        bgm.play().then(() => {
+          isPlaying = true;
+          musicBtn.textContent = "⏸️ Jeda Musik";
+        }).catch(() => {
+          musicBtn.textContent = "⚠️ File lagu tidak ditemukan";
+        });
+      } else {
+        bgm.pause();
+        isPlaying = false;
+        musicBtn.textContent = "🎵 Putar Musik";
+      }
+    }
+    musicBtn.addEventListener("click", toggleMusic);
+    window.addEventListener("touchstart", () => {
+      if (!isPlaying) toggleMusic();
+    }, { once: true });
+
+    // Penyesuaian ukuran layar HP / Desktop
+    let WIDTH = window.innerWidth;
+    let HEIGHT = window.innerHeight;
+    function resize() {
+      WIDTH = window.innerWidth;
+      HEIGHT = window.innerHeight;
+      canvas.width = WIDTH;
+      canvas.height = HEIGHT;
+    }
+    window.addEventListener("resize", resize);
+    resize();
+
+    // Konstanta Scene
+    const GROUND_Y = -1.15;
+    const TREE_GREEN = [35, 195, 85];
+    const TRUNK_BROWN = [120, 70, 40];
+    const STAR_GOLD = [255, 215, 50];
+    const GIFT_R = [230, 50, 70];
+    const GIFT_G = [40, 175, 90];
+    const GIFT_B = [60, 140, 240];
+    const RIBBON = [255, 220, 75];
+    const BASE_SNOW = [195, 210, 225];
+    const SNOW_WHITE = "rgb(240, 248, 255)";
+    const ASCII_CHARS = ["0", "1", "#", "%", "*", "+", "=", "-", ":", "."];
+
+    // PRNG deterministik agar bentuk pohon konsisten
+    function mulberry32(a) {
+      return function() {
+        let t = a += 0x6D2B79F5;
+        t = Math.imul(t ^ t >>> 15, t | 1);
+        t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+        return ((t ^ t >>> 14) >>> 0) / 4294967296;
+      };
+    }
+
+    function rotYPoint(x, y, z, c, s) {
+      return [x * c + z * s, y, -x * s + z * c];
+    }
+
+    // Struktur Point Cloud
+    const cloud = [];
+    function addPoints(pts, normals, color, t0 = 0.0, dur = 0.7, anchor = [0, 0, 0], spec = 0.2) {
+      const randChar = mulberry32(pts.length + 7);
+      for (let i = 0; i < pts.length; i++) {
+        const col = Array.isArray(color[0]) ? color[i] : color;
+        cloud.push({
+          x: pts[i][0], y: pts[i][1], z: pts[i][2],
+          nx: normals[i][0], ny: normals[i][1], nz: normals[i][2],
+          r: col[0], g: col[1], b: col[2],
+          t0: t0[i] !== undefined ? t0[i] : t0,
+          dur: dur,
+          ax: anchor[0], ay: anchor[1], az: anchor[2],
+          spec: spec,
+          char: ASCII_CHARS[Math.floor(randChar() * ASCII_CHARS.length)],
+          phase: randChar() * Math.PI * 2
+        });
+      }
+    }
+
+    function createSphere(center, radius, step) {
+      const [cx, cy, cz] = center;
+      const nLat = Math.max(5, Math.floor(Math.PI * radius / step));
+      const nLon = Math.max(8, Math.floor(2 * Math.PI * radius / step));
+      const pts = [], nrm = [];
+      for (let i = 0; i < nLat; i++) {
+        const v = 0.1 + (i / (nLat - 1)) * (Math.PI - 0.2);
+        for (let j = 0; j < nLon; j++) {
+          const u = (j / nLon) * 2 * Math.PI;
+          const nx = Math.sin(v) * Math.cos(u);
+          const ny = Math.cos(v);
+          const nz = Math.sin(v) * Math.sin(u);
+          nrm.push([nx, ny, nz]);
+          pts.push([cx + radius * nx, cy + radius * ny, cz + radius * nz]);
+        }
+      }
+      return { pts, nrm };
+    }
+
+    function createStar3D(center, outerR, innerR, depth) {
+      const [cx, cy, cz] = center;
+      const pts = [], nrm = [];
+      const vx = [], vy = [];
+      for (let i = 0; i < 10; i++) {
+        const ang = (i / 10) * 2 * Math.PI + Math.PI / 2;
+        const rad = i % 2 === 0 ? outerR : innerR;
+        vx.push(rad * Math.cos(ang));
+        vy.push(rad * Math.sin(ang));
+      }
+      for (let i = 0; i < 10; i++) {
+        const x1 = vx[i], y1 = vy[i];
+        const x2 = vx[(i + 1) % 10], y2 = vy[(i + 1) % 10];
+        for (const zSign of [-1, 1]) {
+          for (let ui = 0; ui < 10; ui++) {
+            const u = ui / 9;
+            for (let vi = 0; vi < 8; vi++) {
+              const v = (vi / 7) * (1 - u);
+              pts.push([
+                cx + u * x1 + v * x2,
+                cy + u * y1 + v * y2,
+                cz + zSign * depth * (1.0 - (u + v) * 0.7)
+              ]);
+              nrm.push([0, 0, zSign]);
+            }
+          }
+        }
+      }
+      return { pts, nrm };
+    }
+
+    function createBoxFaces(size, step) {
+      const [sx, sy, sz] = size;
+      const faces = [
+        { o: [-sx / 2, sy, -sz / 2], ua: [sx, 0, 0], ub: [0, 0, sz], n: [0, 1, 0] },
+        { o: [sx / 2, 0, -sz / 2], ua: [0, sy, 0], ub: [0, 0, sz], n: [1, 0, 0] },
+        { o: [-sx / 2, 0, -sz / 2], ua: [0, sy, 0], ub: [0, 0, sz], n: [-1, 0, 0] },
+        { o: [-sx / 2, 0, sz / 2], ua: [sx, 0, 0], ub: [0, sy, 0], n: [0, 0, 1] },
+        { o: [-sx / 2, 0, -sz / 2], ua: [sx, 0, 0], ub: [0, sy, 0], n: [0, 0, -1] }
+      ];
+      const pts = [], nrm = [];
+      for (const f of faces) {
+        const lenA = Math.hypot(...f.ua);
+        const lenB = Math.hypot(...f.ub);
+        const ns = Math.floor(lenA / step) + 1;
+        const nt = Math.floor(lenB / step) + 1;
+        for (let i = 0; i < ns; i++) {
+          const s = ns > 1 ? i / (ns - 1) : 0;
+          for (let j = 0; j < nt; j++) {
+            const v = nt > 1 ? j / (nt - 1) : 0;
+            pts.push([
+              f.o[0] + s * f.ua[0] + v * f.ub[0],
+              f.o[1] + s * f.ua[1] + v * f.ub[1],
+              f.o[2] + s * f.ua[2] + v * f.ub[2]
+            ]);
+            nrm.push([...f.n]);
+          }
+        }
+      }
+      return { pts, nrm };
+    }
+
+    function buildScene() {
+      const rng = mulberry32(42);
+
+      // Alas Salju
+      const basePts = [], baseNrm = [];
+      for (let i = 0; i < 22; i++) {
+        const r = 0.15 + (i / 21) * 1.7;
+        const nRing = Math.max(12, Math.floor(2 * Math.PI * r / 0.075));
+        for (let j = 0; j < nRing; j++) {
+          const a = (j / nRing) * 2 * Math.PI;
+          basePts.push([r * Math.cos(a), GROUND_Y, r * Math.sin(a)]);
+          baseNrm.push([0, 1, 0]);
+        }
+      }
+      addPoints(basePts, baseNrm, BASE_SNOW, 0.0, 0.6, [0, GROUND_Y, 0]);
+
+      // Batang Pohon
+      const trunkPts = [], trunkNrm = [];
+      for (let i = 0; i < 400; i++) {
+        const ht = GROUND_Y + rng() * 0.35;
+        const angT = rng() * 2 * Math.PI;
+        const rt = 0.08 + rng() * 0.06;
+        trunkPts.push([rt * Math.cos(angT), ht, rt * Math.sin(angT)]);
+        trunkNrm.push([Math.cos(angT), 0, Math.sin(angT)]);
+      }
+      addPoints(trunkPts, trunkNrm, TRUNK_BROWN, 0.2, 0.6, [0, GROUND_Y, 0]);
+
+      // Daun Pohon (dioptimalkan ke 5200 titik agar ringan di HP)
+      const nLeaves = 5200;
+      const leafPts = [], leafNrm = [], leafCols = [], leafT0 = [];
+      for (let i = 0; i < nLeaves; i++) {
+        const u = rng();
+        const y = GROUND_Y + 0.25 + u * 2.45;
+        const tier = (u * 5.0) % 1.0;
+        const maxR = (1.0 - u) * 1.18 * (0.72 + 0.35 * (1.0 - tier));
+        const r = maxR * Math.sqrt(0.35 + rng() * 0.65);
+        const ang = rng() * 2 * Math.PI;
+        leafPts.push([r * Math.cos(ang), y, r * Math.sin(ang)]);
+
+        const nx = Math.cos(ang), ny = 0.35, nz = Math.sin(ang);
+        const len = Math.hypot(nx, ny, nz);
+        leafNrm.push([nx / len, ny / len, nz / len]);
+
+        const shade = 0.85 + rng() * 0.5;
+        leafCols.push([
+          Math.min(255, TREE_GREEN[0] * shade),
+          Math.min(255, TREE_GREEN[1] * shade),
+          Math.min(255, TREE_GREEN[2] * shade)
+        ]);
+        leafT0.push(0.4 + u * 1.4);
+      }
+      addPoints(leafPts, leafNrm, leafCols, leafT0, 0.7, [0, GROUND_Y + 0.3, 0]);
+
+      // Lampu Garland Spiral
+      const nGarland = 550;
+      const garPts = [], garNrm = [], garCols = [], garT0 = [];
+      const palette = [[255, 70, 70], [255, 215, 60], [80, 190, 255], [255, 110, 210]];
+      for (let i = 0; i < nGarland; i++) {
+        const ug = 0.03 + (i / (nGarland - 1)) * 0.93;
+        const yg = GROUND_Y + 0.28 + ug * 2.38;
+        const rg = (1.0 - ug) * 1.15 + 0.04;
+        const angg = ug * 7.0 * 2 * Math.PI;
+        garPts.push([rg * Math.cos(angg), yg, rg * Math.sin(angg)]);
+        garNrm.push([Math.cos(angg), 0, Math.sin(angg)]);
+        garCols.push(palette[i % palette.length]);
+        garT0.push(1.2 + ug * 1.2);
+      }
+      addPoints(garPts, garNrm, garCols, garT0, 0.5, [0, 0, 0], 0.8);
+
+      // Bintang Puncak
+      const star = createStar3D([0, GROUND_Y + 2.86, 0], 0.24, 0.10, 0.05);
+      addPoints(star.pts, star.nrm, STAR_GOLD, 2.3, 0.6, [0, GROUND_Y + 2.86, 0], 0.9);
+
+      // Bola Hiasan (Baubles)
+      const baubleCols = [[255, 50, 75], [255, 210, 45], [55, 165, 255], [220, 80, 255]];
+      for (let i = 0; i < 28; i++) {
+        const ub = 0.08 + rng() * 0.80;
+        const yb = GROUND_Y + 0.30 + ub * 2.38;
+        const rb = (1.0 - ub) * 1.15 * (0.75 + 0.30 * (1.0 - (ub * 5.0) % 1.0));
+        const ab = i * 2.39996;
+        const center = [rb * Math.cos(ab), yb, rb * Math.sin(ab)];
+        const sp = createSphere(center, 0.055, 0.032);
+        addPoints(sp.pts, sp.nrm, baubleCols[i % 4], 1.5 + ub * 1.0, 0.6, center, 0.8);
+      }
+
+      // Kotak Kado di Bawah Pohon
+      const GIFT_TO = 2.6;
+      const gifts = [
+        [0, 1.38, [0.36, 0.28, 0.36], 0.2, GIFT_R, 0.2],
+        [32, 1.50, [0.30, 0.22, 0.38], 0.5, GIFT_B, 0.4],
+        [65, 1.35, [0.38, 0.32, 0.32], 0.1, GIFT_G, 0.6],
+        [98, 1.52, [0.32, 0.20, 0.32], 0.7, GIFT_R, 0.8],
+        [130, 1.38, [0.34, 0.30, 0.34], 0.4, GIFT_B, 1.0],
+        [162, 1.48, [0.28, 0.24, 0.36], 0.2, GIFT_G, 1.2],
+        [195, 1.36, [0.38, 0.28, 0.34], 0.6, GIFT_R, 1.4],
+        [228, 1.50, [0.30, 0.22, 0.30], 0.3, GIFT_B, 1.6],
+        [260, 1.38, [0.35, 0.32, 0.35], 0.8, GIFT_G, 1.8],
+        [292, 1.48, [0.32, 0.20, 0.38], 0.1, GIFT_R, 2.0],
+        [325, 1.36, [0.36, 0.26, 0.32], 0.5, GIFT_B, 2.2]
+      ];
+
+      for (const [deg, rad, size, yaw, tag, delay] of gifts) {
+        const a = (deg * Math.PI) / 180;
+        const at = [rad * Math.cos(a), GROUND_Y + 0.02, rad * Math.sin(a)];
+        const anchor = [at[0], at[1] + size[1] / 2, at[2]];
+        const box = createBoxFaces(size, 0.038);
+        const cYaw = Math.cos(yaw), sYaw = Math.sin(yaw);
+
+        const bPts = [], bNrm = [], bCols = [];
+        for (let k = 0; k < box.pts.length; k++) {
+          const p = box.pts[k], n = box.nrm[k];
+          const isRib = (n[0] === 0 && Math.abs(p[0]) < 0.04) || (n[2] === 0 && Math.abs(p[2]) < 0.04);
+          const rp = rotYPoint(p[0], p[1], p[2], cYaw, sYaw);
+          const rn = rotYPoint(n[0], n[1], n[2], cYaw, sYaw);
+          bPts.push([rp[0] + at[0], rp[1] + at[1], rp[2] + at[2]]);
+          bNrm.push(rn);
+          bCols.push(isRib ? RIBBON : tag);
+        }
+        addPoints(bPts, bNrm, bCols, GIFT_TO + delay, 0.6, anchor, 0.4);
+
+        const sy = size[1];
+        const bows = [
+          createSphere([-0.05, sy + 0.03, 0], 0.05, 0.03),
+          createSphere([0.05, sy + 0.03, 0], 0.05, 0.03),
+          createSphere([0, sy + 0.02, 0], 0.035, 0.03)
+        ];
+        const bowPts = [], bowNrm = [];
+        for (const b of bows) {
+          for (let k = 0; k < b.pts.length; k++) {
+            const rp = rotYPoint(b.pts[k][0], b.pts[k][1], b.pts[k][2], cYaw, sYaw);
+            const rn = rotYPoint(b.nrm[k][0], b.nrm[k][1], b.nrm[k][2], cYaw, sYaw);
+            bowPts.push([rp[0] + at[0], rp[1] + at[1], rp[2] + at[2]]);
+            bowNrm.push(rn);
+          }
+        }
+        addPoints(bowPts, bowNrm, RIBBON, GIFT_TO + delay + 0.1, 0.6, anchor, 0.3);
+      }
+    }
+
+    buildScene();
+
+    // Salju & Kunang-kunang
+    const rngEnv = mulberry32(7);
+    const snow = Array.from({ length: 220 }, () => [
+      -2.6 + rngEnv() * 5.2,
+      -1.3 + rngEnv() * 3.9,
+      -2.6 + rngEnv() * 5.2
+    ]);
+    const fireflies = Array.from({ length: 75 }, (_, i) => ({
+      x: -2.2 + rngEnv() * 4.4,
+      y: -1.1 + rngEnv() * 3.1,
+      z: -2.2 + rngEnv() * 4.4,
+      phase: rngEnv() * Math.PI * 2,
+      col: [[255, 225, 90], [90, 220, 225], [255, 110, 210], [120, 255, 160]][i % 4]
+    }));
+
+    // Kembang Api Teks
+    const rngSpark = mulberry32(99);
+    const sparks = Array.from({ length: 75 }, () => ({
+      ang: rngSpark() * Math.PI * 2,
+      spd: 40 + rngSpark() * 220
+    }));
+
+    // Arah Cahaya
+    const lLen = Math.hypot(0.4, 0.8, -0.6);
+    const lightDir = [0.4 / lLen, 0.8 / lLen, -0.6 / lLen];
+
+    let startTime = performance.now();
+    let lastTime = startTime;
+
+    function render(now) {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+      const t = (now - startTime) / 1000;
+
+      ctx.fillStyle = "#0a1630";
+      ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+      // Skala FOV responsif agar pas di layar HP (portrait) maupun PC (landscape)
+      const minDim = Math.min(WIDTH, HEIGHT);
+      const fov = minDim * 0.78;
+      const camDist = 4.5;
+      const fontSize = Math.max(9, Math.round(minDim * 0.015));
+      ctx.font = `bold ${fontSize}px Consolas, monospace`;
+
+      const yaw = t * 0.45;
+      const cYaw = Math.cos(yaw), sYaw = Math.sin(yaw);
+
+      // Proyeksi 3D ke 2D
+      const projected = [];
+      for (let i = 0; i < cloud.length; i++) {
+        const p = cloud[i];
+        const rawProg = (t - p.t0) / p.dur;
+        if (rawProg <= 0.001) continue;
+        const prog = rawProg > 1 ? 1 : rawProg;
+        const ease = 1.0 - Math.pow(1.0 - prog, 3);
+
+        const px = p.ax + (p.x - p.ax) * ease;
+        const py = p.ay + (p.y - p.ay) * ease;
+        const pz = p.az + (p.z - p.az) * ease;
+
+        const rx = px * cYaw + pz * sYaw;
+        const rz = -px * sYaw + pz * cYaw;
+        const z = rz + camDist;
+        if (z <= 0.2) continue;
+
+        const sx = (rx * fov) / z + WIDTH / 2;
+        const sy = (-(py - 0.15 * rz) * fov) / z + HEIGHT * 0.56;
+
+        if (sx < -15 || sx > WIDTH + 15 || sy < -15 || sy > HEIGHT + 15) continue;
+
+        const rnx = p.nx * cYaw + p.nz * sYaw;
+        const rnz = -p.nx * sYaw + p.nz * cYaw;
+        const diff = Math.max(0, rnx * lightDir[0] + p.ny * lightDir[1] + rnz * lightDir[2]);
+
+        const sinVal = Math.sin(t * 7.0 + p.phase);
+        const wave = 0.5 + 0.5 * sinVal;
+        const blink = p.spec > 0.5 ? 0.15 + 1.50 * (wave * wave) : 1.0;
+        const shade = (0.62 + 0.38 * diff + p.spec * Math.pow(diff, 4) * 0.5) * blink;
+
+        projected.push({
+          z, sx, sy,
+          r: Math.min(255, (p.r * shade) | 0),
+          g: Math.min(255, (p.g * shade) | 0),
+          b: Math.min(255, (p.b * shade) | 0),
+          char: p.char,
+          glow: p.spec > 0.5 && sinVal > 0.35 && i % 2 === 0
+        });
+      }
+
+      // Urutkan dari titik terjauh ke terdekat (Z-sorting)
+      projected.sort((a, b) => b.z - a.z);
+
+      for (let i = 0; i < projected.length; i++) {
+        const pt = projected[i];
+        const colorStr = `rgb(${pt.r},${pt.g},${pt.b})`;
+        ctx.fillStyle = colorStr;
+        ctx.fillText(pt.char, pt.sx, pt.sy);
+
+        if (pt.glow) {
+          ctx.strokeStyle = colorStr;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.arc(pt.sx + fontSize * 0.25, pt.sy - fontSize * 0.3, 4, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+
+      // Salju Turun
+      ctx.fillStyle = SNOW_WHITE;
+      for (let i = 0; i < snow.length; i++) {
+        snow[i][1] -= 0.4 * dt;
+        if (snow[i][1] < GROUND_Y) snow[i][1] = 2.5;
+        const sz = snow[i][2] + camDist;
+        const sxs = (snow[i][0] * fov) / sz + WIDTH / 2;
+        const sys = (-snow[i][1] * fov) / sz + HEIGHT * 0.56;
+        if (sxs >= 0 && sxs < WIDTH && sys >= 0 && sys < HEIGHT) {
+          ctx.fillRect(sxs, sys, 2, 2);
+        }
+      }
+
+      // Kunang-kunang
+      const ffYaw = -t * 0.25;
+      const cFf = Math.cos(ffYaw), sFf = Math.sin(ffYaw);
+      for (let i = 0; i < fireflies.length; i++) {
+        const ff = fireflies[i];
+        ff.y += 0.18 * dt;
+        if (ff.y > 2.0) ff.y = -1.1;
+        const rx = ff.x * cFf + ff.z * sFf;
+        const rz = -ff.x * sFf + ff.z * cFf;
+        const zf = rz + camDist;
+        const sxf = (rx * fov) / zf + WIDTH / 2;
+        const syf = (-(ff.y - 0.15 * rz) * fov) / zf + HEIGHT * 0.56;
+        const pulse = 0.5 + 0.5 * Math.sin(t * 4.5 + ff.phase);
+        if (pulse > 0.35 && sxf >= 0 && sxf < WIDTH && syf >= 0 && syf < HEIGHT) {
+          ctx.fillStyle = `rgb(${(ff.col[0] * pulse) | 0}, ${(ff.col[1] * pulse) | 0}, ${(ff.col[2] * pulse) | 0})`;
+          ctx.beginPath();
+          ctx.arc(sxf, syf, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // Teks Ucapan & Kembang Api
+      if (t > 3.8) {
+        const dtTxt = t - 3.8;
+        const progTxt = Math.min(1.0, dtTxt / 0.65);
+        const scale = 1.0 + 1.4 * Math.pow(1.0 - progTxt, 3) * Math.cos(progTxt * Math.PI * 1.5);
+        const alpha = Math.min(1, progTxt);
+        const titleSize = Math.max(18, Math.min(34, WIDTH * 0.045));
+        const textY = Math.max(45, HEIGHT * 0.08);
+
+        ctx.save();
+        ctx.translate(WIDTH / 2, textY);
+        ctx.scale(scale, scale);
+        ctx.globalAlpha = alpha;
+        ctx.font = `bold ${titleSize}px Georgia, serif`;
+        ctx.fillStyle = "rgb(255, 225, 115)";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("Merry Christmas & Happy New Year", 0, 0);
+        ctx.restore();
+
+        if (dtTxt < 1.5) {
+          const fade = Math.max(0, 1.0 - dtTxt / 1.5);
+          ctx.fillStyle = `rgba(255, 217, 76, ${fade})`;
+          for (let i = 0; i < sparks.length; i++) {
+            const sp = sparks[i];
+            const sxp = WIDTH / 2 + Math.cos(sp.ang) * sp.spd * dtTxt * 0.45 + 35 * (dtTxt * dtTxt);
+            const syp = textY + Math.sin(sp.ang) * sp.spd * dtTxt * 0.45 + 35 * (dtTxt * dtTxt);
+            if (sxp >= 0 && sxp < WIDTH && syp >= 0 && syp < HEIGHT) {
+              ctx.beginPath();
+              ctx.arc(sxp, syp, 2, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+        }
+      }
+
+      requestAnimationFrame(render);
+    }
+
+    requestAnimationFrame(render);
+  </script>
+</body>
+</html>
