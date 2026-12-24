@@ -52,7 +52,6 @@
   <canvas id="scene"></canvas>
   <button id="music-btn">🎵 Putar Musik</button>
   
-  <!-- Pastikan file lagu.mpeg atau lagu.mp3 berada di folder yang sama dengan index.html -->
   <audio id="bgm" loop preload="auto">
     <source src="lagu.mpeg" type="audio/mpeg" />
   </audio>
@@ -63,7 +62,6 @@
     const bgm = document.getElementById("bgm");
     const musicBtn = document.getElementById("music-btn");
 
-    // Pengaturan Musik (Browser HP mewajibkan interaksi klik/sentuh untuk memutar audio)
     let isPlaying = false;
     function toggleMusic() {
       if (!isPlaying) {
@@ -84,7 +82,6 @@
       if (!isPlaying) toggleMusic();
     }, { once: true });
 
-    // Penyesuaian ukuran layar HP / Desktop
     let WIDTH = window.innerWidth;
     let HEIGHT = window.innerHeight;
     function resize() {
@@ -96,7 +93,6 @@
     window.addEventListener("resize", resize);
     resize();
 
-    // Konstanta Scene
     const GROUND_Y = -1.15;
     const TREE_GREEN = [35, 195, 85];
     const TRUNK_BROWN = [120, 70, 40];
@@ -109,7 +105,6 @@
     const SNOW_WHITE = "rgb(240, 248, 255)";
     const ASCII_CHARS = ["0", "1", "#", "%", "*", "+", "=", "-", ":", "."];
 
-    // PRNG deterministik agar bentuk pohon konsisten
     function mulberry32(a) {
       return function() {
         let t = a += 0x6D2B79F5;
@@ -123,7 +118,6 @@
       return [x * c + z * s, y, -x * s + z * c];
     }
 
-    // Struktur Point Cloud
     const cloud = [];
     function addPoints(pts, normals, color, t0 = 0.0, dur = 0.7, anchor = [0, 0, 0], spec = 0.2) {
       const randChar = mulberry32(pts.length + 7);
@@ -227,7 +221,6 @@
     function buildScene() {
       const rng = mulberry32(42);
 
-      // Alas Salju
       const basePts = [], baseNrm = [];
       for (let i = 0; i < 22; i++) {
         const r = 0.15 + (i / 21) * 1.7;
@@ -240,7 +233,6 @@
       }
       addPoints(basePts, baseNrm, BASE_SNOW, 0.0, 0.6, [0, GROUND_Y, 0]);
 
-      // Batang Pohon
       const trunkPts = [], trunkNrm = [];
       for (let i = 0; i < 400; i++) {
         const ht = GROUND_Y + rng() * 0.35;
@@ -251,7 +243,6 @@
       }
       addPoints(trunkPts, trunkNrm, TRUNK_BROWN, 0.2, 0.6, [0, GROUND_Y, 0]);
 
-      // Daun Pohon (dioptimalkan ke 5200 titik agar ringan di HP)
       const nLeaves = 5200;
       const leafPts = [], leafNrm = [], leafCols = [], leafT0 = [];
       for (let i = 0; i < nLeaves; i++) {
@@ -277,7 +268,6 @@
       }
       addPoints(leafPts, leafNrm, leafCols, leafT0, 0.7, [0, GROUND_Y + 0.3, 0]);
 
-      // Lampu Garland Spiral
       const nGarland = 550;
       const garPts = [], garNrm = [], garCols = [], garT0 = [];
       const palette = [[255, 70, 70], [255, 215, 60], [80, 190, 255], [255, 110, 210]];
@@ -293,11 +283,9 @@
       }
       addPoints(garPts, garNrm, garCols, garT0, 0.5, [0, 0, 0], 0.8);
 
-      // Bintang Puncak
       const star = createStar3D([0, GROUND_Y + 2.86, 0], 0.24, 0.10, 0.05);
       addPoints(star.pts, star.nrm, STAR_GOLD, 2.3, 0.6, [0, GROUND_Y + 2.86, 0], 0.9);
 
-      // Bola Hiasan (Baubles)
       const baubleCols = [[255, 50, 75], [255, 210, 45], [55, 165, 255], [220, 80, 255]];
       for (let i = 0; i < 28; i++) {
         const ub = 0.08 + rng() * 0.80;
@@ -309,7 +297,6 @@
         addPoints(sp.pts, sp.nrm, baubleCols[i % 4], 1.5 + ub * 1.0, 0.6, center, 0.8);
       }
 
-      // Kotak Kado di Bawah Pohon
       const GIFT_TO = 2.6;
       const gifts = [
         [0, 1.38, [0.36, 0.28, 0.36], 0.2, GIFT_R, 0.2],
@@ -365,7 +352,6 @@
 
     buildScene();
 
-    // Salju & Kunang-kunang
     const rngEnv = mulberry32(7);
     const snow = Array.from({ length: 220 }, () => [
       -2.6 + rngEnv() * 5.2,
@@ -380,14 +366,12 @@
       col: [[255, 225, 90], [90, 220, 225], [255, 110, 210], [120, 255, 160]][i % 4]
     }));
 
-    // Kembang Api Teks
     const rngSpark = mulberry32(99);
     const sparks = Array.from({ length: 75 }, () => ({
       ang: rngSpark() * Math.PI * 2,
       spd: 40 + rngSpark() * 220
     }));
 
-    // Arah Cahaya
     const lLen = Math.hypot(0.4, 0.8, -0.6);
     const lightDir = [0.4 / lLen, 0.8 / lLen, -0.6 / lLen];
 
@@ -402,17 +386,17 @@
       ctx.fillStyle = "#0a1630";
       ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
-      // Skala FOV responsif agar pas di layar HP (portrait) maupun PC (landscape)
+      const isPortrait = HEIGHT > WIDTH;
       const minDim = Math.min(WIDTH, HEIGHT);
-      const fov = minDim * 0.78;
-      const camDist = 4.5;
+      const fov = isPortrait ? minDim * 0.85 : minDim * 0.78;
+      const camDist = isPortrait ? 4.35 : 4.5;
+      const centerYRatio = isPortrait ? 0.56 : 0.56;
       const fontSize = Math.max(9, Math.round(minDim * 0.015));
       ctx.font = `bold ${fontSize}px Consolas, monospace`;
 
       const yaw = t * 0.45;
       const cYaw = Math.cos(yaw), sYaw = Math.sin(yaw);
 
-      // Proyeksi 3D ke 2D
       const projected = [];
       for (let i = 0; i < cloud.length; i++) {
         const p = cloud[i];
@@ -431,7 +415,7 @@
         if (z <= 0.2) continue;
 
         const sx = (rx * fov) / z + WIDTH / 2;
-        const sy = (-(py - 0.15 * rz) * fov) / z + HEIGHT * 0.56;
+        const sy = (-(py - 0.15 * rz) * fov) / z + HEIGHT * centerYRatio;
 
         if (sx < -15 || sx > WIDTH + 15 || sy < -15 || sy > HEIGHT + 15) continue;
 
@@ -454,7 +438,6 @@
         });
       }
 
-      // Urutkan dari titik terjauh ke terdekat (Z-sorting)
       projected.sort((a, b) => b.z - a.z);
 
       for (let i = 0; i < projected.length; i++) {
@@ -472,20 +455,18 @@
         }
       }
 
-      // Salju Turun
       ctx.fillStyle = SNOW_WHITE;
       for (let i = 0; i < snow.length; i++) {
         snow[i][1] -= 0.4 * dt;
         if (snow[i][1] < GROUND_Y) snow[i][1] = 2.5;
         const sz = snow[i][2] + camDist;
         const sxs = (snow[i][0] * fov) / sz + WIDTH / 2;
-        const sys = (-snow[i][1] * fov) / sz + HEIGHT * 0.56;
+        const sys = (-snow[i][1] * fov) / sz + HEIGHT * centerYRatio;
         if (sxs >= 0 && sxs < WIDTH && sys >= 0 && sys < HEIGHT) {
           ctx.fillRect(sxs, sys, 2, 2);
         }
       }
 
-      // Kunang-kunang
       const ffYaw = -t * 0.25;
       const cFf = Math.cos(ffYaw), sFf = Math.sin(ffYaw);
       for (let i = 0; i < fireflies.length; i++) {
@@ -496,7 +477,7 @@
         const rz = -ff.x * sFf + ff.z * cFf;
         const zf = rz + camDist;
         const sxf = (rx * fov) / zf + WIDTH / 2;
-        const syf = (-(ff.y - 0.15 * rz) * fov) / zf + HEIGHT * 0.56;
+        const syf = (-(ff.y - 0.15 * rz) * fov) / zf + HEIGHT * centerYRatio;
         const pulse = 0.5 + 0.5 * Math.sin(t * 4.5 + ff.phase);
         if (pulse > 0.35 && sxf >= 0 && sxf < WIDTH && syf >= 0 && syf < HEIGHT) {
           ctx.fillStyle = `rgb(${(ff.col[0] * pulse) | 0}, ${(ff.col[1] * pulse) | 0}, ${(ff.col[2] * pulse) | 0})`;
@@ -506,14 +487,16 @@
         }
       }
 
-      // Teks Ucapan & Kembang Api
+      // Teks Ucapan (Diturunkan & ukurannya dikalibrasi agar pas di HP maupun Laptop)
       if (t > 3.8) {
         const dtTxt = t - 3.8;
         const progTxt = Math.min(1.0, dtTxt / 0.65);
         const scale = 1.0 + 1.4 * Math.pow(1.0 - progTxt, 3) * Math.cos(progTxt * Math.PI * 1.5);
         const alpha = Math.min(1, progTxt);
-        const titleSize = Math.max(18, Math.min(34, WIDTH * 0.045));
-        const textY = Math.max(45, HEIGHT * 0.08);
+        const titleSize = isPortrait
+          ? Math.max(17, Math.min(24, WIDTH * 0.052))
+          : Math.max(22, Math.min(34, WIDTH * 0.042));
+        const textY = isPortrait ? HEIGHT * 0.17 : Math.max(48, HEIGHT * 0.085);
 
         ctx.save();
         ctx.translate(WIDTH / 2, textY);
